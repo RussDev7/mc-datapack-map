@@ -7,6 +7,8 @@
     "minecraft:fortress": {"item": "minecraft:nether_bricks"},
     "minecraft:igloo": {"item": "minecraft:brewing_stand"},
     "minecraft:jungle_pyramid": {"item": "minecraft:mossy_cobblestone"},
+    "minecraft:mineshaft": {"item": "minecraft:rail"},
+    "minecraft:mineshaft_mesa": {"item": "minecraft:rail"},
     "minecraft:mansion": {"item": "minecraft:dark_oak_planks"},
     "minecraft:ocean_ruin_cold": {"item": "minecraft:stone_bricks"},
     "minecraft:ocean_ruin_warm": {"item": "minecraft:chiseled_sandstone"},

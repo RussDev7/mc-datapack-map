@@ -241,7 +241,12 @@ function updateMarkers() {
 function getMarker(structureId: Identifier, pos: BlockPos) {
     const crs = map.options.crs!
     const mapPos = new L.Point(pos[0], -pos[2])
-    const popup = L.popup().setContent(() => `${settingsStore.getLocalizedName("structure", structureId, false)}<br />${i18n.t("map.coords.xyz", {x: pos[0], y: pos[1], z: pos[2]})}`)
+    const name = structureId.toString()
+    const isMineshaft = name === "minecraft:mineshaft" || name === "minecraft:mineshaft_mesa"
+    const coords = isMineshaft
+        ? `${i18n.t("map.coords.xz", {x: pos[0], z: pos[2]})}<br />Candidate location; Y not calculated`
+        : i18n.t("map.coords.xyz", {x: pos[0], y: pos[1], z: pos[2]})
+    const popup = L.popup().setContent(() => `${settingsStore.getLocalizedName("structure", structureId, false)}<br />${coords}`)
     const marker = L.marker(crs.unproject(mapPos))
     marker.bindPopup(popup).addTo(markers)
     const iconUrl = versionMetadata[settingsStore.mc_version].worldgenEngine.structureIcons.get(structureId)

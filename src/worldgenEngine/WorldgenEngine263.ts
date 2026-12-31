@@ -15,6 +15,19 @@ type Message = {
     structureIcons?: unknown
 }
 
+// Deepslate 0.28.0 leaves MineshaftStructure.findGenerationPoint unimplemented.
+// Only the X/Z are meaningful candidates. Calculating exact Y and underground
+// piece generation is out of scope; Y=50 is used for approximate biome checks.
+function parseMapStructure(obj: unknown): WorldgenStructure {
+    const structure = WorldgenStructure.fromJson(obj)
+    if (structure instanceof WorldgenStructure.MineshaftStructure) {
+        structure.findGenerationPoint = (chunkX: number, chunkZ: number): BlockPos => [
+            (chunkX << 4) + 8, 50, chunkZ << 4
+        ]
+    }
+    return structure
+}
+
 export class WorldgenEngine263 implements WorldgenEngine {
 
     constructor (
@@ -50,7 +63,7 @@ export class WorldgenEngine263 implements WorldgenEngine {
     }
 
     public getVisibleStructures(): Identifier[] {
-        return WorldgenStructure.REGISTRY.keys().filter(s => !this.#hiddenStructures.has(s.toString()))
+        return WorldgenStructure.REGISTRY.keys().filter(s => !this.isStructureHidden(s))
     }
 
     public getStructureSets(structures?: Identifier[]): Identifier[] {
@@ -96,7 +109,7 @@ export class WorldgenEngine263 implements WorldgenEngine {
     }
 
     public isUnsupporedStructure(s: WorldgenStructure) {
-        return s instanceof WorldgenStructure.MineshaftStructure || s instanceof WorldgenStructure.NetherFossilStructure || s instanceof WorldgenStructure.OceanMonumentStructure || s instanceof WorldgenStructure.RuinedPortalStructure
+        return s instanceof WorldgenStructure.NetherFossilStructure || s instanceof WorldgenStructure.OceanMonumentStructure || s instanceof WorldgenStructure.RuinedPortalStructure
     }
 
     public async loadFromDatapack(datapack: AnonymousDatapack, mc_version: string) {
@@ -115,10 +128,7 @@ export class WorldgenEngine263 implements WorldgenEngine {
         promises.push(new Promise(async (resolve) => {
             await this.registerType(datapack, ResourceLocation.WORLDGEN_BIOME, WorldgenRegistries.BIOME, () => {return {}})
             await this.registerTag(datapack, ResourceLocation.WORLDGEN_BIOME_TAG, WorldgenRegistries.BIOME)
-            await this.registerType(datapack, ResourceLocation.WORLDGEN_STRUCTURE, WorldgenStructure.REGISTRY, (obj: unknown) => {
-                    return WorldgenStructure.fromJson(obj)
-                }
-            )
+            await this.registerType(datapack, ResourceLocation.WORLDGEN_STRUCTURE, WorldgenStructure.REGISTRY, parseMapStructure)
             await this.registerTag(datapack, ResourceLocation.WORLDGEN_STRUCTURE_TAG, WorldgenStructure.REGISTRY)
             resolve()
         }))
@@ -183,7 +193,7 @@ export class WorldgenEngine263 implements WorldgenEngine {
         this.registerTypeFromMessage(message.registries, Structure.REGISTRY, (arrayBuffer) => () => Structure.fromNbt(NbtFile.read(new Uint8Array(arrayBuffer)).root))
         this.registerTypeFromMessage(message.registries, WorldgenRegistries.BIOME, () => {return {}})
         this.registerTagFromMessage(message.registries, WorldgenRegistries.BIOME)
-        this.registerTypeFromMessage(message.registries, WorldgenStructure.REGISTRY, WorldgenStructure.fromJson)
+        this.registerTypeFromMessage(message.registries, WorldgenStructure.REGISTRY, parseMapStructure)
         this.registerTagFromMessage(message.registries, WorldgenStructure.REGISTRY)
 
         this.registerTypeFromMessage(message.registries, WorldgenRegistries.NOISE_SETTINGS, (obj) => {
@@ -242,7 +252,10 @@ export class WorldgenEngine263 implements WorldgenEngine {
     }
 
     public isStructureHidden(id: Identifier) {
-        return this.#hiddenStructures.has(id.toString())
+        const name = id.toString()
+        // Keep older engines unchanged; allow the variants in 26.3/26.4.
+        if (name === "minecraft:mineshaft" || name === "minecraft:mineshaft_mesa") return false
+        return this.#hiddenStructures.has(name)
     }
 
     public async getDimension(dimensionId: Identifier, worldPresetId: Identifier, seed: bigint, overrideBiomeSource?: unknown): Promise<WorldgenEngine.Dimension | undefined>{
@@ -373,7 +386,11 @@ export class WorldgenEngine263 implements WorldgenEngine {
                         }
 
                         getPotentialStructureChunks(minChunkX: number, minChunkZ: number, maxChunkX: number, maxChunkZ: number): ChunkPos[] {
-                            return set.placement.getPotentialStructureChunks(seed, minChunkX, minChunkZ, maxChunkX, maxChunkZ)
+                            const chunks = set.placement.getPotentialStructureChunks(seed, minChunkX, minChunkZ, maxChunkX, maxChunkZ)
+                            // Mineshafts may be placed in every chunk. Drop most chunks
+                            // before scheduling potentially costly biome checks.
+                            const hasMineshaft = set.structures.some(entry => entry.structure.value() instanceof WorldgenStructure.MineshaftStructure)
+                            return hasMineshaft ? chunks.filter(([x, z]) => set.placement.isStructureChunk(seed, x, z)) : chunks
                         }
 
                         getStructureInChunk(chunkX: number, chunkZ: number): { id: Identifier; pos: BlockPos } | undefined {
