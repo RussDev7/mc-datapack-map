@@ -15,6 +15,57 @@ type Message = {
     structureIcons?: unknown
 }
 
+// Deepslate 0.28.0 does not yet implement ocean monument generation points.
+// Model the vanilla placement's additional 29-block biome-surroundings check,
+// then let the existing StructureSet logic validate the start biome.
+function parseMapStructure(obj: unknown): WorldgenStructure {
+    const structure = WorldgenStructure.fromJson(obj)
+    if (structure instanceof WorldgenStructure.OceanMonumentStructure) {
+        let surroundingBiomes: Set<string> | undefined
+
+        ;(structure as WorldgenStructure).findGenerationPoint = (chunkX, chunkZ, _random, context) => {
+            if (!surroundingBiomes) {
+                const tag = WorldgenRegistries.BIOME.getTagRegistry().get(Identifier.parse("minecraft:required_ocean_monument_surrounding"))
+                if (!tag) return undefined
+                surroundingBiomes = new Set<string>()
+                for (const holder of tag.getEntries()) {
+                    const key = holder.key()
+                    if (key) surroundingBiomes.add(key.toString())
+                }
+                if (surroundingBiomes.size === 0) return undefined
+            }
+
+            const x = (chunkX << 4) + 9
+            const z = (chunkZ << 4) + 9
+            // TypeScript's private constructor parameter is a normal property
+            // in the published Deepslate class. Respect custom sea levels.
+            const seaLevel = (context.chunkGenerator as unknown as {settings?: {seaLevel?: number}}).settings?.seaLevel ?? 63
+            const sampler = context.randomState.sampler
+            const source = context.biomeSource
+
+            // Vanilla's getBiomesWithin() checks a 3D 29-block cube at
+            // quart-biome resolution. Reject candidates adjacent to land.
+            const checkBiome = (qx: number, qy: number, qz: number): boolean =>
+                surroundingBiomes!.has(source.getBiome(qx, qy, qz, sampler).toString())
+
+            if (!checkBiome(x >> 2, seaLevel >> 2, z >> 2)) return undefined
+            for (let qx = (x - 29) >> 2; qx <= ((x + 29) >> 2); qx++) {
+                for (let qz = (z - 29) >> 2; qz <= ((z + 29) >> 2); qz++) {
+                    for (let qy = (seaLevel - 29) >> 2; qy <= ((seaLevel + 29) >> 2); qy++) {
+                        if (!checkBiome(qx, qy, qz)) return undefined
+                    }
+                }
+            }
+
+            const centerX = (chunkX << 4) + 8
+            const centerZ = (chunkZ << 4) + 8
+            const floorY = context.chunkGenerator.getBaseHeight(centerX, centerZ, "OCEAN_FLOOR_WG", context.randomState) - 1
+            return [centerX, floorY, centerZ]
+        }
+    }
+    return structure
+}
+
 export class WorldgenEngine263 implements WorldgenEngine {
 
     constructor (
@@ -50,7 +101,7 @@ export class WorldgenEngine263 implements WorldgenEngine {
     }
 
     public getVisibleStructures(): Identifier[] {
-        return WorldgenStructure.REGISTRY.keys().filter(s => !this.#hiddenStructures.has(s.toString()))
+        return WorldgenStructure.REGISTRY.keys().filter(s => !this.isStructureHidden(s))
     }
 
     public getStructureSets(structures?: Identifier[]): Identifier[] {
@@ -96,7 +147,7 @@ export class WorldgenEngine263 implements WorldgenEngine {
     }
 
     public isUnsupporedStructure(s: WorldgenStructure) {
-        return s instanceof WorldgenStructure.MineshaftStructure || s instanceof WorldgenStructure.NetherFossilStructure || s instanceof WorldgenStructure.OceanMonumentStructure || s instanceof WorldgenStructure.RuinedPortalStructure
+        return s instanceof WorldgenStructure.MineshaftStructure || s instanceof WorldgenStructure.NetherFossilStructure || s instanceof WorldgenStructure.RuinedPortalStructure
     }
 
     public async loadFromDatapack(datapack: AnonymousDatapack, mc_version: string) {
@@ -115,10 +166,7 @@ export class WorldgenEngine263 implements WorldgenEngine {
         promises.push(new Promise(async (resolve) => {
             await this.registerType(datapack, ResourceLocation.WORLDGEN_BIOME, WorldgenRegistries.BIOME, () => {return {}})
             await this.registerTag(datapack, ResourceLocation.WORLDGEN_BIOME_TAG, WorldgenRegistries.BIOME)
-            await this.registerType(datapack, ResourceLocation.WORLDGEN_STRUCTURE, WorldgenStructure.REGISTRY, (obj: unknown) => {
-                    return WorldgenStructure.fromJson(obj)
-                }
-            )
+            await this.registerType(datapack, ResourceLocation.WORLDGEN_STRUCTURE, WorldgenStructure.REGISTRY, parseMapStructure)
             await this.registerTag(datapack, ResourceLocation.WORLDGEN_STRUCTURE_TAG, WorldgenStructure.REGISTRY)
             resolve()
         }))
@@ -183,7 +231,7 @@ export class WorldgenEngine263 implements WorldgenEngine {
         this.registerTypeFromMessage(message.registries, Structure.REGISTRY, (arrayBuffer) => () => Structure.fromNbt(NbtFile.read(new Uint8Array(arrayBuffer)).root))
         this.registerTypeFromMessage(message.registries, WorldgenRegistries.BIOME, () => {return {}})
         this.registerTagFromMessage(message.registries, WorldgenRegistries.BIOME)
-        this.registerTypeFromMessage(message.registries, WorldgenStructure.REGISTRY, WorldgenStructure.fromJson)
+        this.registerTypeFromMessage(message.registries, WorldgenStructure.REGISTRY, parseMapStructure)
         this.registerTagFromMessage(message.registries, WorldgenStructure.REGISTRY)
 
         this.registerTypeFromMessage(message.registries, WorldgenRegistries.NOISE_SETTINGS, (obj) => {
@@ -242,6 +290,9 @@ export class WorldgenEngine263 implements WorldgenEngine {
     }
 
     public isStructureHidden(id: Identifier) {
+        // The base datapack hides monuments because Deepslate cannot locate
+        // them by default. This engine now supplies that missing calculation.
+        if (id.toString() === "minecraft:monument") return false
         return this.#hiddenStructures.has(id.toString())
     }
 
