@@ -3,6 +3,7 @@ import { AnonymousDatapack, Identifier, ResourceLocation } from "mc-datapack-loa
 import { getCustomDensityFunction, SpawnTargetAlgorithm } from "../util"
 import { BiomeColors } from "../util/BiomeColors"
 import { StructureIcons } from "../util/StructureIcons"
+import { findMineshaftGenerationPoint } from "../util/MineshaftY"
 import { WorldgenEngine } from "./WorldgenEngine"
 import { BlockPos, ChunkPos } from "../util/types"
 
@@ -16,14 +17,13 @@ type Message = {
 }
 
 // Deepslate 0.28.0 leaves MineshaftStructure.findGenerationPoint unimplemented.
-// Only the X/Z are meaningful candidates. Calculating exact Y and underground
-// piece generation is out of scope; Y=50 is used for approximate biome checks.
+// Supply the vanilla bounding-box/RNG calculation to obtain the mineshaft's Y.
 function parseMapStructure(obj: unknown): WorldgenStructure {
     const structure = WorldgenStructure.fromJson(obj)
     if (structure instanceof WorldgenStructure.MineshaftStructure) {
-        structure.findGenerationPoint = (chunkX: number, chunkZ: number): BlockPos => [
-            (chunkX << 4) + 8, 50, chunkZ << 4
-        ]
+        const type = (structure as unknown as {type: 'normal' | 'mesa'}).type
+        structure.findGenerationPoint = (chunkX, chunkZ, random, context): BlockPos =>
+            findMineshaftGenerationPoint(chunkX, chunkZ, random, context, type)
     }
     return structure
 }

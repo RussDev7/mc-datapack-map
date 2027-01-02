@@ -244,7 +244,7 @@ function getMarker(structureId: Identifier, pos: BlockPos) {
     const name = structureId.toString()
     const isMineshaft = name === "minecraft:mineshaft" || name === "minecraft:mineshaft_mesa"
     const coords = isMineshaft
-        ? `${i18n.t("map.coords.xz", {x: pos[0], z: pos[2]})}<br />Candidate location; Y not calculated`
+        ? `${pos[0]}, ${pos[1]}, ${pos[2]}`
         : i18n.t("map.coords.xyz", {x: pos[0], y: pos[1], z: pos[2]})
     const popup = L.popup().setContent(() => `${settingsStore.getLocalizedName("structure", structureId, false)}<br />${coords}`)
     const marker = L.marker(crs.unproject(mapPos))
