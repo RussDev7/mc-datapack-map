@@ -82,16 +82,6 @@ export const useSettingsStore = defineStore('settings', () => {
             return fallbackString
         }
         const key = `minecraft.${type}.${id.namespace}.${id.path.replace('/','.')}`
-        // These names must be available before vanilla datapacks finish loading.
-        // Without this fallback, the search dropdown can cache raw structure IDs.
-        if (type === "structure" && id.namespace === "minecraft") {
-            const names: Record<string, string> = {
-                mineshaft: "Mineshaft",
-                mineshaft_mesa: "Mineshaft Mesa",
-                monument: "Ocean Monument",
-            }
-            if (names[id.path]) return names[id.path]
-        }
         // Let explicit datapack names supply readable fallback labels when
         // Minecraft's language resources have no translation for the ID.
         const configuredName = type === "structure"
