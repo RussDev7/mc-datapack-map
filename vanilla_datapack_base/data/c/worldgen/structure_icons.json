@@ -8,7 +8,7 @@
     "minecraft:igloo": {"item": "minecraft:brewing_stand"},
     "minecraft:jungle_pyramid": {"item": "minecraft:mossy_cobblestone"},
     "minecraft:mansion": {"item": "minecraft:dark_oak_planks"},
-    "minecraft:monument": {"item": "minecraft:prismarine_bricks", "name": "Ocean Monument"},
+    "minecraft:monument": {"item": "minecraft:prismarine_bricks"},
     "minecraft:ocean_ruin_cold": {"item": "minecraft:stone_bricks"},
     "minecraft:ocean_ruin_warm": {"item": "minecraft:chiseled_sandstone"},
     "minecraft:pillager_outpost": {"item": "minecraft:carved_pumpkin"},
