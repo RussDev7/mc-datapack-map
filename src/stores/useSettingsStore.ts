@@ -81,7 +81,13 @@ export const useSettingsStore = defineStore('settings', () => {
         if (dev_mode.value){
             return fallbackString
         }
-        return i18n.t(`minecraft.${type}.${id.namespace}.${id.path.replace('/','.')}`, fallbackString)
+        const key = `minecraft.${type}.${id.namespace}.${id.path.replace('/','.')}`
+        // Let explicit datapack names supply readable fallback labels when
+        // Minecraft's language resources have no translation for the ID.
+        const configuredName = type === "structure"
+            ? versionMetadata[mc_version.value].worldgenEngine.structureIcons?.default_messages[key]
+            : undefined
+        return i18n.t(key, configuredName ?? fallbackString)
     }
 
     window.onmessage = msg => {
